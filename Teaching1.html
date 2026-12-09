@@ -1,0 +1,963 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>吃药代谢卷积模拟器 — 信号与系统离散卷积演示</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: 'Inter', 'Noto Sans SC', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #f8fafc;
+      color: #0f172a;
+    }
+    /* 自定义滑块样式 */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      background: transparent;
+      cursor: pointer;
+    }
+    input[type="range"]::-webkit-slider-runnable-track {
+      height: 6px;
+      border-radius: 9999px;
+      background: #e2e8f0;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: #2563eb;
+      margin-top: -5px;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+      transition: transform 0.12s ease;
+    }
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.15);
+    }
+    input[type="range"]::-moz-range-track {
+      height: 6px;
+      border-radius: 9999px;
+      background: #e2e8f0;
+    }
+    input[type="range"]::-moz-range-thumb {
+      width: 16px;
+      height: 16px;
+      border: none;
+      border-radius: 50%;
+      background: #2563eb;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+    }
+    /* 柔和滚动条 */
+    .custom-scroll::-webkit-scrollbar {
+      height: 6px;
+      width: 6px;
+    }
+    .custom-scroll::-webkit-scrollbar-track {
+      background: #f1f5f9;
+      border-radius: 9999px;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 9999px;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
+    }
+    /* SVG 交互平滑过渡 */
+    .bar-segment {
+      transition: opacity 0.15s ease, filter 0.15s ease;
+    }
+    .bar-segment:hover {
+      filter: brightness(1.08);
+    }
+  </style>
+</head>
+<body class="min-h-screen pb-12">
+
+  <!-- 顶部导航与标题 -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-blue-600 text-white flex items-center justify-center shadow-sm shrink-0">
+          <!-- 胶囊/波形图标 -->
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3 13h3l2-6 4 12 3-8 2 2h4" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-lg sm:text-xl font-bold text-slate-900 tracking-tight">吃药代谢卷积模拟器</h1>
+          <p class="text-xs sm:text-sm text-slate-500">信号与系统 · 离散卷积 <span class="font-mono text-slate-700 font-medium">y[n] = Σ x[k] · h[n-k]</span> 物理意义可视化</p>
+        </div>
+      </div>
+      <div class="flex items-center gap-2 text-xs text-slate-500 bg-slate-50 px-3 py-1.5 rounded-lg border border-slate-200 self-start sm:self-auto">
+        <span class="inline-block w-2 h-2 rounded-full bg-emerald-500"></span>
+        <span>人体 = 线性时不变系统 (LTI)</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-6 space-y-6">
+
+    <!-- 1. 顶部参数控制与预设区 -->
+    <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 sm:p-6">
+      <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-5 pb-4 border-b border-slate-100">
+        <div>
+          <h2 class="text-base font-semibold text-slate-900">参数控制与场景预设</h2>
+          <p class="text-xs text-slate-500 mt-0.5">调节第 0~6 天的每日服药量 <span class="font-mono">x[n]</span> 与人体代谢率，实时观察体内药物残留变化</p>
+        </div>
+        <!-- 预设按钮组 -->
+        <div class="flex flex-wrap gap-2" id="preset-buttons">
+          <button data-preset="classic" class="preset-btn px-3 py-1.5 text-xs font-medium rounded-lg border transition-all">经典三日疗程</button>
+          <button data-preset="daily" class="preset-btn px-3 py-1.5 text-xs font-medium rounded-lg border transition-all">每日规律服药</button>
+          <button data-preset="impulse" class="preset-btn px-3 py-1.5 text-xs font-medium rounded-lg border transition-all">单次冲激测试</button>
+          <button data-preset="alternate" class="preset-btn px-3 py-1.5 text-xs font-medium rounded-lg border transition-all">隔日服药</button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <!-- 左侧：7天服药量调节 -->
+        <div class="lg:col-span-8">
+          <div class="flex items-center justify-between mb-3">
+            <span class="text-sm font-medium text-slate-700">每日服药量 <span class="font-mono text-blue-600">x[n]</span>（第 0 ~ 6 天，0 ~ 200 mg）</span>
+            <span class="text-xs text-slate-400">第 7 ~ 9 天默认停药 (0 mg)</span>
+          </div>
+          <div class="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-7 gap-3" id="dose-controls">
+            <!-- 由 JS 动态渲染 7 个滑块卡片 -->
+          </div>
+        </div>
+
+        <!-- 右侧：人体代谢率调节 -->
+        <div class="lg:col-span-4 bg-slate-50 rounded-xl p-4 border border-slate-200/80">
+          <div class="flex items-center justify-between mb-2">
+            <label for="metabolism-slider" class="text-sm font-medium text-slate-700">人体每日代谢率</label>
+            <span id="metabolism-val" class="text-lg font-bold text-blue-600 font-mono">50%</span>
+          </div>
+          <input id="metabolism-slider" type="range" min="10" max="90" step="5" value="50" class="w-full mb-3" />
+          <div class="flex justify-between text-[11px] text-slate-400 mb-4">
+            <span>10% (代谢慢)</span>
+            <span>50%</span>
+            <span>90% (代谢快)</span>
+          </div>
+          <div class="bg-white rounded-lg p-3 border border-slate-200 space-y-1.5 text-xs">
+            <div class="flex items-center justify-between">
+              <span class="text-slate-500">每日残留率 <span class="font-mono">r = 1 - 代谢率</span></span>
+              <span id="retention-val" class="font-mono font-semibold text-emerald-600">50.0% (0.50)</span>
+            </div>
+            <div class="flex items-center justify-between">
+              <span class="text-slate-500">单位冲激响应公式</span>
+              <span id="impulse-formula" class="font-mono font-semibold text-slate-800 bg-slate-100 px-2 py-0.5 rounded">h[n] = (0.50)^n</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. 三联动态柱状图可视化 -->
+    <section class="space-y-6">
+      <!-- 上排：图表1 (x[n]) 与 图表2 (h[n]) -->
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <!-- 图表 1：输入信号 x[n] -->
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+          <div class="flex items-center justify-between mb-3">
+            <div>
+              <h3 class="text-sm font-semibold text-slate-900">输入信号 <span class="font-mono text-blue-600">x[n]</span>（每日服药量）</h3>
+              <p class="text-xs text-slate-500">不同颜色代表不同天数 <span class="font-mono">k</span> 吃下的药</p>
+            </div>
+            <span class="text-xs font-mono text-slate-400">单位: mg</span>
+          </div>
+          <div class="w-full overflow-hidden">
+            <svg id="chart-x" class="w-full h-52 select-none" viewBox="0 0 500 210" preserveAspectRatio="xMidYMid meet"></svg>
+          </div>
+        </div>
+
+        <!-- 图表 2：单位冲激响应 h[n] -->
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+          <div class="flex items-center justify-between mb-3">
+            <div>
+              <h3 class="text-sm font-semibold text-slate-900">单位冲激响应 <span class="font-mono text-emerald-600">h[n]</span>（代谢残留规律）</h3>
+              <p class="text-xs text-slate-500">吃下 1 份药后，经过 <span class="font-mono">n</span> 天体内还剩下的比例</p>
+            </div>
+            <span class="text-xs font-mono text-slate-400">单位: %</span>
+          </div>
+          <div class="w-full overflow-hidden">
+            <svg id="chart-h" class="w-full h-52 select-none" viewBox="0 0 500 210" preserveAspectRatio="xMidYMid meet"></svg>
+          </div>
+        </div>
+      </div>
+
+      <!-- 下排主图：图表 3 卷积输出 y[n] -->
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 sm:p-6">
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 mb-5">
+          <div>
+            <h3 class="text-base font-semibold text-slate-900 flex items-center gap-2">
+              卷积输出 <span class="font-mono text-indigo-600">y[n]</span>（体内药物残留总量 · 堆叠拆解）
+            </h3>
+            <p class="text-xs text-slate-500 mt-0.5">点击任意一天柱子可设为“当前观察日”；鼠标悬停色块查看该批药的残留贡献</p>
+          </div>
+
+          <!-- 关键统计卡片 -->
+          <div class="grid grid-cols-3 gap-2.5 sm:gap-3">
+            <div class="bg-blue-50/70 border border-blue-100 rounded-xl px-3 py-2">
+              <div class="text-[11px] text-blue-600 font-medium">峰值药量</div>
+              <div id="stat-peak" class="text-sm sm:text-base font-bold text-slate-900 font-mono mt-0.5">150.0 mg</div>
+              <div id="stat-peak-day" class="text-[10px] text-slate-500">第 1 天</div>
+            </div>
+            <div class="bg-indigo-50/70 border border-indigo-100 rounded-xl px-3 py-2">
+              <div id="stat-curr-label" class="text-[11px] text-indigo-600 font-medium">第 2 天药量</div>
+              <div id="stat-curr" class="text-sm sm:text-base font-bold text-slate-900 font-mono mt-0.5">125.0 mg</div>
+              <div class="text-[10px] text-slate-500">当前观察日</div>
+            </div>
+            <div class="bg-emerald-50/70 border border-emerald-100 rounded-xl px-3 py-2">
+              <div class="text-[11px] text-emerald-600 font-medium">稳态理论上限</div>
+              <div id="stat-steady" class="text-sm sm:text-base font-bold text-slate-900 font-mono mt-0.5">200.0 mg</div>
+              <div id="stat-steady-note" class="text-[10px] text-slate-500">按每日 100mg 计</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 图例 -->
+        <div class="flex flex-wrap items-center gap-x-4 gap-y-1.5 mb-3 text-xs text-slate-600" id="chart-legend">
+          <!-- JS 动态渲染 -->
+        </div>
+
+        <!-- 主堆叠柱状图 SVG -->
+        <div class="w-full overflow-hidden relative">
+          <svg id="chart-y" class="w-full h-72 sm:h-80 select-none cursor-pointer" viewBox="0 0 800 300" preserveAspectRatio="xMidYMid meet"></svg>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. 核心教学面板：第 n 天的卷积计算过程 -->
+    <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 sm:p-6">
+      <!-- 顶部观察日控制器 -->
+      <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-5 border-b border-slate-100">
+        <div>
+          <h2 class="text-base font-semibold text-slate-900 flex items-center gap-2">
+            <span>卷积计算过程拆解：第 <span id="panel-day-title" class="text-indigo-600 font-mono text-lg">2</span> 天</span>
+            <span class="text-xs font-normal bg-indigo-50 text-indigo-700 px-2 py-0.5 rounded-full">翻转 · 平移 · 相乘 · 相加</span>
+          </h2>
+          <p class="text-xs text-slate-500 mt-0.5">观察越早吃的药在体内停留越久、残留比例越低，而最新吃的药残留为 100.0%</p>
+        </div>
+
+        <!-- 观察日滑块与播放控制 -->
+        <div class="flex flex-wrap items-center gap-3 bg-slate-50 px-3.5 py-2.5 rounded-xl border border-slate-200">
+          <button id="btn-prev-day" class="p-1.5 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 transition" title="上一天">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
+          </button>
+          <div class="flex items-center gap-2">
+            <span class="text-xs font-medium text-slate-600 whitespace-nowrap">观察日 <span class="font-mono">n = <strong id="slider-day-val" class="text-indigo-600">2</strong></span></span>
+            <input id="day-slider" type="range" min="0" max="9" step="1" value="2" class="w-24 sm:w-32" />
+          </div>
+          <button id="btn-next-day" class="p-1.5 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 transition" title="下一天">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
+          </button>
+          <div class="h-5 w-px bg-slate-200 mx-0.5"></div>
+          <button id="btn-play" class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium transition shadow-sm">
+            <svg id="icon-play" class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+            <svg id="icon-pause" class="w-3.5 h-3.5 hidden" fill="currentColor" viewBox="0 0 24 24"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>
+            <span id="text-play">自动播放</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 翻转与平移对齐视图 -->
+      <div class="mt-5">
+        <div class="text-xs font-medium text-slate-500 mb-2.5 flex items-center justify-between">
+          <span>水平对齐视图：历史各天服药量 <span class="font-mono text-slate-700">x[k]</span> × 翻转平移后的残留率 <span class="font-mono text-slate-700">h[n-k]</span></span>
+          <span class="hidden sm:inline text-slate-400">← 越早吃（停留越久，残留越少） · 最新吃（残留 100%） →</span>
+        </div>
+
+        <div class="overflow-x-auto custom-scroll pb-2">
+          <div id="conv-grid" class="flex gap-3 min-w-max">
+            <!-- JS 动态渲染第 0 天到第 n 天的对齐卡片 -->
+          </div>
+        </div>
+      </div>
+
+      <!-- 实时展开的数学公式 -->
+      <div class="mt-5 bg-slate-50 rounded-xl p-4 border border-slate-200">
+        <div class="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">实时展开的卷积求和公式</div>
+        <div id="formula-symbolic" class="font-mono text-xs sm:text-sm text-slate-600 leading-relaxed break-words mb-2">
+          <!-- 符号公式 -->
+        </div>
+        <div id="formula-numeric" class="font-mono text-sm sm:text-base text-slate-900 leading-relaxed flex flex-wrap items-center gap-y-2">
+          <!-- 数值代入与高亮结果 -->
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- 浮动 Tooltip（用于堆叠柱状图悬停） -->
+  <div id="chart-tooltip" class="fixed pointer-events-none z-50 hidden bg-slate-900/95 text-white text-xs rounded-lg px-3 py-2 shadow-lg border border-slate-700 max-w-xs transition-opacity duration-100">
+    <div id="tooltip-title" class="font-semibold mb-0.5 flex items-center gap-1.5"></div>
+    <div id="tooltip-body" class="font-mono text-slate-200"></div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. 状态与常量定义
+    // =========================================================================
+    const TOTAL_DAYS = 10; // 第 0 天 ~ 第 9 天
+    const INPUT_DAYS = 7;  // 第 0 天 ~ 第 6 天可调节服药量
+
+    // 第 0~6 天的专属辨识颜色（蓝、青、绿、琥珀、橙、粉、紫）
+    const DAY_COLORS = [
+      { hex: '#3B82F6', bg: 'bg-blue-500',   light: 'bg-blue-50',   border: 'border-blue-200',   text: 'text-blue-700' },   // Day 0
+      { hex: '#06B6D4', bg: 'bg-cyan-500',   light: 'bg-cyan-50',   border: 'border-cyan-200',   text: 'text-cyan-700' },   // Day 1
+      { hex: '#10B981', bg: 'bg-emerald-500',light: 'bg-emerald-50',border: 'border-emerald-200',text: 'text-emerald-700' },// Day 2
+      { hex: '#F59E0B', bg: 'bg-amber-500',  light: 'bg-amber-50',  border: 'border-amber-200',  text: 'text-amber-700' },  // Day 3
+      { hex: '#F97316', bg: 'bg-orange-500', light: 'bg-orange-50', border: 'border-orange-200', text: 'text-orange-700' }, // Day 4
+      { hex: '#EC4899', bg: 'bg-pink-500',   light: 'bg-pink-50',   border: 'border-pink-200',   text: 'text-pink-700' },   // Day 5
+      { hex: '#8B5CF6', bg: 'bg-violet-500', light: 'bg-violet-50', border: 'border-violet-200', text: 'text-violet-700' }, // Day 6
+      { hex: '#94A3B8', bg: 'bg-slate-400',  light: 'bg-slate-50',  border: 'border-slate-200',  text: 'text-slate-600' },  // Day 7+
+      { hex: '#94A3B8', bg: 'bg-slate-400',  light: 'bg-slate-50',  border: 'border-slate-200',  text: 'text-slate-600' },
+      { hex: '#94A3B8', bg: 'bg-slate-400',  light: 'bg-slate-50',  border: 'border-slate-200',  text: 'text-slate-600' }
+    ];
+
+    // 预设场景
+    const PRESETS = {
+      classic:   { name: '经典三日疗程', doses: [100, 100, 50, 0, 0, 0, 0] },
+      daily:     { name: '每日规律服药', doses: [100, 100, 100, 100, 100, 100, 100] },
+      impulse:   { name: '单次冲激测试', doses: [100, 0, 0, 0, 0, 0, 0] },
+      alternate: { name: '隔日服药',     doses: [100, 0, 100, 0, 100, 0, 0] }
+    };
+
+    // 应用核心状态
+    const state = {
+      doses: [...PRESETS.classic.doses], // 长度为 7
+      metabolismRate: 50,                // 每日代谢率 (%)
+      selectedDay: 2,                    // 当前观察日 n (0~9)
+      activePreset: 'classic',
+      isPlaying: false,
+      playTimer: null
+    };
+
+    // =========================================================================
+    // 2. 数学计算核心（离散卷积）
+    // =========================================================================
+    function computeSignals() {
+      const r = 1 - state.metabolismRate / 100; // 每日残留率
+      const x = Array.from({ length: TOTAL_DAYS }, (_, n) => (n < INPUT_DAYS ? state.doses[n] : 0));
+      const h = Array.from({ length: TOTAL_DAYS }, (_, n) => Math.pow(r, n));
+
+      // 计算每天的卷积输出 y[n] 及每一项贡献
+      const y = [];
+      const contributions = []; // contributions[n] = [{ k, xk, hnk, value }, ...]
+
+      for (let n = 0; n < TOTAL_DAYS; n++) {
+        let sum = 0;
+        const items = [];
+        for (let k = 0; k <= n; k++) {
+          const xk = x[k];
+          const hnk = h[n - k];
+          const val = xk * hnk;
+          sum += val;
+          items.push({ k, xk, hnk, value: val });
+        }
+        y.push(sum);
+        contributions.push(items);
+      }
+
+      return { r, x, h, y, contributions };
+    }
+
+    // =========================================================================
+    // 3. 初始化静态控件与事件绑定
+    // =========================================================================
+    function initDoseControls() {
+      const container = document.getElementById('dose-controls');
+      container.innerHTML = '';
+
+      for (let k = 0; k < INPUT_DAYS; k++) {
+        const color = DAY_COLORS[k];
+        const card = document.createElement('div');
+        card.className = 'bg-slate-50 rounded-xl p-3 border border-slate-200/80 flex flex-col justify-between';
+        card.innerHTML = `
+          <div class="flex items-center justify-between mb-2">
+            <span class="flex items-center gap-1.5 text-xs font-semibold text-slate-700">
+              <span class="w-2.5 h-2.5 rounded-full" style="background-color: ${color.hex}"></span>
+              第 ${k} 天
+            </span>
+            <span id="dose-val-${k}" class="text-xs font-mono font-bold text-slate-900">${state.doses[k]} mg</span>
+          </div>
+          <input
+            id="dose-slider-${k}"
+            type="range"
+            min="0"
+            max="200"
+            step="10"
+            value="${state.doses[k]}"
+            class="w-full"
+            aria-label="第 ${k} 天服药量"
+          />
+        `;
+        container.appendChild(card);
+
+        const slider = card.querySelector(`#dose-slider-${k}`);
+        slider.addEventListener('input', (e) => {
+          state.doses[k] = Number(e.target.value);
+          state.activePreset = null;
+          updateAll();
+        });
+      }
+    }
+
+    function initLegend() {
+      const legend = document.getElementById('chart-legend');
+      legend.innerHTML = '<span class="text-slate-400 font-medium">药量来源：</span>';
+      for (let k = 0; k < INPUT_DAYS; k++) {
+        const item = document.createElement('span');
+        item.className = 'inline-flex items-center gap-1.5';
+        item.innerHTML = `
+          <span class="w-3 h-3 rounded-sm inline-block" style="background-color: ${DAY_COLORS[k].hex}"></span>
+          <span>第 ${k} 天服药</span>
+        `;
+        legend.appendChild(item);
+      }
+    }
+
+    function bindEvents() {
+      // 预设按钮
+      document.querySelectorAll('.preset-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const key = btn.dataset.preset;
+          if (PRESETS[key]) {
+            state.doses = [...PRESETS[key].doses];
+            state.activePreset = key;
+            // 同步滑块位置
+            for (let k = 0; k < INPUT_DAYS; k++) {
+              const slider = document.getElementById(`dose-slider-${k}`);
+              if (slider) slider.value = state.doses[k];
+            }
+            updateAll();
+          }
+        });
+      });
+
+      // 代谢率滑块
+      const metaSlider = document.getElementById('metabolism-slider');
+      metaSlider.addEventListener('input', (e) => {
+        state.metabolismRate = Number(e.target.value);
+        updateAll();
+      });
+
+      // 观察日滑块
+      const daySlider = document.getElementById('day-slider');
+      daySlider.addEventListener('input', (e) => {
+        stopPlayback();
+        state.selectedDay = Number(e.target.value);
+        updateAll();
+      });
+
+      // 上一天 / 下一天
+      document.getElementById('btn-prev-day').addEventListener('click', () => {
+        stopPlayback();
+        state.selectedDay = (state.selectedDay - 1 + TOTAL_DAYS) % TOTAL_DAYS;
+        updateAll();
+      });
+
+      document.getElementById('btn-next-day').addEventListener('click', () => {
+        stopPlayback();
+        state.selectedDay = (state.selectedDay + 1) % TOTAL_DAYS;
+        updateAll();
+      });
+
+      // 自动播放按钮
+      document.getElementById('btn-play').addEventListener('click', () => {
+        if (state.isPlaying) {
+          stopPlayback();
+        } else {
+          startPlayback();
+        }
+      });
+    }
+
+    function startPlayback() {
+      state.isPlaying = true;
+      updatePlayButtonUI();
+      state.playTimer = setInterval(() => {
+        state.selectedDay = (state.selectedDay + 1) % TOTAL_DAYS;
+        updateAll();
+      }, 1200);
+    }
+
+    function stopPlayback() {
+      if (state.playTimer) {
+        clearInterval(state.playTimer);
+        state.playTimer = null;
+      }
+      state.isPlaying = false;
+      updatePlayButtonUI();
+    }
+
+    function updatePlayButtonUI() {
+      const iconPlay = document.getElementById('icon-play');
+      const iconPause = document.getElementById('icon-pause');
+      const textPlay = document.getElementById('text-play');
+      if (state.isPlaying) {
+        iconPlay.classList.add('hidden');
+        iconPause.classList.remove('hidden');
+        textPlay.textContent = '暂停播放';
+      } else {
+        iconPlay.classList.remove('hidden');
+        iconPause.classList.add('hidden');
+        textPlay.textContent = '自动播放';
+      }
+    }
+
+    // =========================================================================
+    // 4. SVG 辅助工具与三联图表渲染
+    // =========================================================================
+    const SVG_NS = 'http://www.w3.org/2000/svg';
+    function createSvgEl(tag, attrs = {}) {
+      const el = document.createElementNS(SVG_NS, tag);
+      for (const [k, v] of Object.entries(attrs)) {
+        el.setAttribute(k, v);
+      }
+      return el;
+    }
+
+    // 图表 1：输入信号 x[n]
+    function renderChartX(x) {
+      const svg = document.getElementById('chart-x');
+      svg.innerHTML = '';
+
+      const W = 500, H = 210;
+      const pad = { top: 24, right: 16, bottom: 32, left: 42 };
+      const plotW = W - pad.left - pad.right;
+      const plotH = H - pad.top - pad.bottom;
+      const maxY = 200;
+
+      // 网格线与 Y 轴刻度
+      [0, 50, 100, 150, 200].forEach((val) => {
+        const yPos = pad.top + plotH - (val / maxY) * plotH;
+        svg.appendChild(createSvgEl('line', {
+          x1: pad.left, y1: yPos, x2: W - pad.right, y2: yPos,
+          stroke: val === 0 ? '#cbd5e1' : '#f1f5f9', 'stroke-width': 1
+        }));
+        const label = createSvgEl('text', {
+          x: pad.left - 8, y: yPos + 4, 'text-anchor': 'end',
+          fill: '#94a3b8', 'font-size': '10', 'font-family': 'Inter, sans-serif'
+        });
+        label.textContent = val;
+        svg.appendChild(label);
+      });
+
+      const slotW = plotW / TOTAL_DAYS;
+      const barW = slotW * 0.56;
+
+      x.forEach((val, n) => {
+        const cx = pad.left + n * slotW + slotW / 2;
+        const barH = (val / maxY) * plotH;
+        const yPos = pad.top + plotH - barH;
+
+        // 柱子
+        if (val > 0) {
+          svg.appendChild(createSvgEl('rect', {
+            x: cx - barW / 2, y: yPos, width: barW, height: barH,
+            rx: 4, fill: DAY_COLORS[n].hex
+          }));
+          // 顶部数值
+          const txt = createSvgEl('text', {
+            x: cx, y: yPos - 6, 'text-anchor': 'middle',
+            fill: '#334155', 'font-size': '10', 'font-weight': '600', 'font-family': 'Inter, sans-serif'
+          });
+          txt.textContent = val;
+          svg.appendChild(txt);
+        } else {
+          // 0 刻度基线小点
+          svg.appendChild(createSvgEl('circle', {
+            cx: cx, cy: pad.top + plotH, r: 2.5, fill: '#cbd5e1'
+          }));
+        }
+
+        // X 轴标签
+        const xLabel = createSvgEl('text', {
+          x: cx, y: H - 10, 'text-anchor': 'middle',
+          fill: n === state.selectedDay ? '#4f46e5' : '#64748b',
+          'font-size': '11', 'font-weight': n === state.selectedDay ? '700' : '500'
+        });
+        xLabel.textContent = `D${n}`;
+        svg.appendChild(xLabel);
+      });
+    }
+
+    // 图表 2：单位冲激响应 h[n]
+    function renderChartH(h) {
+      const svg = document.getElementById('chart-h');
+      svg.innerHTML = '';
+
+      const W = 500, H = 210;
+      const pad = { top: 24, right: 16, bottom: 32, left: 42 };
+      const plotW = W - pad.left - pad.right;
+      const plotH = H - pad.top - pad.bottom;
+
+      [0, 0.25, 0.5, 0.75, 1].forEach((val) => {
+        const yPos = pad.top + plotH - val * plotH;
+        svg.appendChild(createSvgEl('line', {
+          x1: pad.left, y1: yPos, x2: W - pad.right, y2: yPos,
+          stroke: val === 0 ? '#cbd5e1' : '#f1f5f9', 'stroke-width': 1
+        }));
+        const label = createSvgEl('text', {
+          x: pad.left - 8, y: yPos + 4, 'text-anchor': 'end',
+          fill: '#94a3b8', 'font-size': '10', 'font-family': 'Inter, sans-serif'
+        });
+        label.textContent = `${Math.round(val * 100)}%`;
+        svg.appendChild(label);
+      });
+
+      const slotW = plotW / TOTAL_DAYS;
+      const barW = slotW * 0.56;
+
+      h.forEach((val, n) => {
+        const cx = pad.left + n * slotW + slotW / 2;
+        const barH = val * plotH;
+        const yPos = pad.top + plotH - barH;
+
+        svg.appendChild(createSvgEl('rect', {
+          x: cx - barW / 2, y: yPos, width: barW, height: Math.max(barH, 1.5),
+          rx: 4, fill: '#10b981', opacity: 0.25 + 0.75 * val
+        }));
+
+        const pct = (val * 100).toFixed(1);
+        const txt = createSvgEl('text', {
+          x: cx, y: Math.max(yPos - 5, 12), 'text-anchor': 'middle',
+          fill: '#047857', 'font-size': '9.5', 'font-weight': '600', 'font-family': 'Inter, sans-serif'
+        });
+        txt.textContent = pct >= 10 ? `${Math.round(val * 100)}%` : `${pct}%`;
+        svg.appendChild(txt);
+
+        const xLabel = createSvgEl('text', {
+          x: cx, y: H - 10, 'text-anchor': 'middle',
+          fill: '#64748b', 'font-size': '11', 'font-weight': '500'
+        });
+        xLabel.textContent = `n=${n}`;
+        svg.appendChild(xLabel);
+      });
+    }
+
+    // 图表 3（主图）：卷积输出 y[n] 堆叠柱状图
+    function renderChartY(y, contributions) {
+      const svg = document.getElementById('chart-y');
+      svg.innerHTML = '';
+
+      const W = 800, H = 300;
+      const pad = { top: 34, right: 20, bottom: 38, left: 52 };
+      const plotW = W - pad.left - pad.right;
+      const plotH = H - pad.top - pad.bottom;
+
+      // 动态计算 Y 轴上限（保证美观的刻度）
+      const rawMax = Math.max(...y, 100);
+      const step = rawMax <= 200 ? 50 : rawMax <= 500 ? 100 : 200;
+      const maxY = Math.ceil(rawMax / step) * step;
+
+      // 绘制 Y 轴网格
+      for (let val = 0; val <= maxY; val += step) {
+        const yPos = pad.top + plotH - (val / maxY) * plotH;
+        svg.appendChild(createSvgEl('line', {
+          x1: pad.left, y1: yPos, x2: W - pad.right, y2: yPos,
+          stroke: val === 0 ? '#cbd5e1' : '#f1f5f9', 'stroke-width': 1
+        }));
+        const label = createSvgEl('text', {
+          x: pad.left - 10, y: yPos + 4, 'text-anchor': 'end',
+          fill: '#64748b', 'font-size': '11', 'font-family': 'Inter, sans-serif'
+        });
+        label.textContent = `${val}`;
+        svg.appendChild(label);
+      }
+
+      const slotW = plotW / TOTAL_DAYS;
+      const barW = slotW * 0.56;
+
+      y.forEach((totalVal, n) => {
+        const cx = pad.left + n * slotW + slotW / 2;
+        const isSelected = n === state.selectedDay;
+
+        // 整列可点击区域 + 选中高亮背景
+        const colBg = createSvgEl('rect', {
+          x: pad.left + n * slotW + 4,
+          y: pad.top - 10,
+          width: slotW - 8,
+          height: plotH + 40,
+          rx: 10,
+          fill: isSelected ? '#eef2ff' : 'transparent',
+          stroke: isSelected ? '#818cf8' : 'none',
+          'stroke-width': isSelected ? 1.5 : 0,
+          'stroke-dasharray': isSelected ? '4 3' : 'none'
+        });
+        colBg.addEventListener('click', () => {
+          stopPlayback();
+          state.selectedDay = n;
+          updateAll();
+        });
+        svg.appendChild(colBg);
+
+        // 堆叠绘制每一天 k 的残留贡献（从下往上堆叠：k=0 在最下，最新的在最上）
+        let currentBottom = pad.top + plotH;
+        const items = contributions[n];
+
+        items.forEach((item) => {
+          if (item.value <= 0.001) return;
+          const segH = (item.value / maxY) * plotH;
+          const segY = currentBottom - segH;
+
+          const rect = createSvgEl('rect', {
+            x: cx - barW / 2,
+            y: segY,
+            width: barW,
+            height: Math.max(segH, 1),
+            rx: 2,
+            fill: DAY_COLORS[item.k].hex,
+            stroke: '#ffffff',
+            'stroke-width': 0.8,
+            class: 'bar-segment'
+          });
+
+          // 点击色块同样选中该天
+          rect.addEventListener('click', () => {
+            stopPlayback();
+            state.selectedDay = n;
+            updateAll();
+          });
+
+          // 悬停显示 Tooltip
+          rect.addEventListener('mouseenter', (e) => showTooltip(e, n, item));
+          rect.addEventListener('mousemove', (e) => moveTooltip(e));
+          rect.addEventListener('mouseleave', hideTooltip);
+
+          svg.appendChild(rect);
+          currentBottom = segY;
+        });
+
+        // 柱顶总药量数值
+        const topY = pad.top + plotH - (totalVal / maxY) * plotH;
+        const totalTxt = createSvgEl('text', {
+          x: cx,
+          y: Math.max(topY - 8, 16),
+          'text-anchor': 'middle',
+          fill: isSelected ? '#4338ca' : '#334155',
+          'font-size': isSelected ? '12' : '11',
+          'font-weight': '700',
+          'font-family': 'Inter, sans-serif',
+          'pointer-events': 'none'
+        });
+        totalTxt.textContent = totalVal.toFixed(1);
+        svg.appendChild(totalTxt);
+
+        // X 轴天数标签
+        const xLabel = createSvgEl('text', {
+          x: cx,
+          y: H - 14,
+          'text-anchor': 'middle',
+          fill: isSelected ? '#4338ca' : '#475569',
+          'font-size': '12',
+          'font-weight': isSelected ? '700' : '500',
+          'pointer-events': 'none'
+        });
+        xLabel.textContent = `第 ${n} 天`;
+        svg.appendChild(xLabel);
+      });
+    }
+
+    // =========================================================================
+    // 5. Tooltip 交互
+    // =========================================================================
+    const tooltipEl = document.getElementById('chart-tooltip');
+    const tooltipTitle = document.getElementById('tooltip-title');
+    const tooltipBody = document.getElementById('tooltip-body');
+
+    function showTooltip(e, n, item) {
+      const color = DAY_COLORS[item.k].hex;
+      tooltipTitle.innerHTML = `
+        <span class="w-2.5 h-2.5 rounded-full inline-block" style="background-color:${color}"></span>
+        <span>第 ${n} 天 · 来自第 ${item.k} 天的药</span>
+      `;
+      tooltipBody.textContent = `${item.xk.toFixed(1)} mg × ${(item.hnk * 100).toFixed(1)}% = ${item.value.toFixed(1)} mg`;
+      tooltipEl.classList.remove('hidden');
+      moveTooltip(e);
+    }
+
+    function moveTooltip(e) {
+      const offset = 14;
+      let left = e.clientX + offset;
+      let top = e.clientY - 48;
+      if (left + 240 > window.innerWidth) {
+        left = e.clientX - 240;
+      }
+      if (top < 10) {
+        top = e.clientY + offset;
+      }
+      tooltipEl.style.left = `${left}px`;
+      tooltipEl.style.top = `${top}px`;
+    }
+
+    function hideTooltip() {
+      tooltipEl.classList.add('hidden');
+    }
+
+    // =========================================================================
+    // 6. 卷积计算过程教学面板渲染（翻转与平移视图 + 实时公式）
+    // =========================================================================
+    function renderConvolutionPanel(y, contributions) {
+      const n = state.selectedDay;
+      const items = contributions[n];
+
+      document.getElementById('panel-day-title').textContent = n;
+      document.getElementById('slider-day-val').textContent = n;
+      document.getElementById('day-slider').value = n;
+
+      // 1) 渲染水平对齐卡片
+      const grid = document.getElementById('conv-grid');
+      grid.innerHTML = '';
+
+      items.forEach((item) => {
+        const k = item.k;
+        const stayDays = n - k;
+        const color = DAY_COLORS[k];
+        const pct = (item.hnk * 100).toFixed(1);
+
+        const card = document.createElement('div');
+        card.className = `w-36 shrink-0 rounded-xl border ${item.xk > 0 ? color.border : 'border-slate-200'} bg-white overflow-hidden shadow-xs flex flex-col`;
+        card.innerHTML = `
+          <!-- 行 1：输入信号 x[k] -->
+          <div class="px-3 py-2.5 ${item.xk > 0 ? color.light : 'bg-slate-50'} border-b border-slate-100">
+            <div class="flex items-center justify-between text-[11px] font-medium text-slate-600 mb-1">
+              <span class="flex items-center gap-1.5">
+                <span class="w-2.5 h-2.5 rounded-full" style="background-color:${color.hex}"></span>
+                第 ${k} 天
+              </span>
+              <span class="font-mono text-slate-400">x[${k}]</span>
+            </div>
+            <div class="text-sm font-bold font-mono text-slate-900">${item.xk.toFixed(1)} <span class="text-[11px] font-normal text-slate-500">mg</span></div>
+          </div>
+
+          <!-- 行 2：翻转平移后的 h[n-k] -->
+          <div class="px-3 py-2.5 border-b border-slate-100 bg-white">
+            <div class="flex items-center justify-between text-[11px] text-slate-500 mb-1">
+              <span>停留 ${stayDays} 天</span>
+              <span class="font-mono text-emerald-600 font-semibold">h[${stayDays}]</span>
+            </div>
+            <div class="text-sm font-bold font-mono text-emerald-700">${pct}%</div>
+            <div class="w-full h-1.5 bg-slate-100 rounded-full mt-1.5 overflow-hidden">
+              <div class="h-full bg-emerald-500 rounded-full" style="width: ${pct}%"></div>
+            </div>
+          </div>
+
+          <!-- 行 3：乘积贡献 -->
+          <div class="px-3 py-2 bg-slate-50/70 flex items-center justify-between">
+            <span class="text-[11px] text-slate-500">今日贡献</span>
+            <span class="text-xs font-bold font-mono ${item.value > 0 ? color.text : 'text-slate-400'}">${item.value.toFixed(1)} mg</span>
+          </div>
+        `;
+        grid.appendChild(card);
+      });
+
+      // 2) 渲染实时展开的数学公式
+      const symEl = document.getElementById('formula-symbolic');
+      const numEl = document.getElementById('formula-numeric');
+
+      const symTerms = items.map((it) => `x[${it.k}]·h[${n - it.k}]`).join(' + ');
+      symEl.textContent = `y[${n}] = ${symTerms}`;
+
+      // 数值展开（带颜色标记）
+      numEl.innerHTML = '';
+      const prefix = document.createElement('span');
+      prefix.className = 'font-bold text-indigo-700 mr-1.5';
+      prefix.textContent = `y[${n}] =`;
+      numEl.appendChild(prefix);
+
+      items.forEach((it, idx) => {
+        if (idx > 0) {
+          const plus = document.createElement('span');
+          plus.className = 'mx-1.5 text-slate-400';
+          plus.textContent = '+';
+          numEl.appendChild(plus);
+        }
+        const badge = document.createElement('span');
+        const c = DAY_COLORS[it.k];
+        badge.className = `inline-flex items-center px-2 py-0.5 rounded-md text-xs sm:text-sm font-medium border ${it.xk > 0 ? `${c.light} ${c.border} ${c.text}` : 'bg-slate-100 border-slate-200 text-slate-400'}`;
+        badge.textContent = `${it.xk.toFixed(0)}×${it.hnk.toFixed(2)}`;
+        numEl.appendChild(badge);
+      });
+
+      const resultSpan = document.createElement('span');
+      resultSpan.className = 'ml-2 font-bold text-slate-900 bg-indigo-100 text-indigo-800 px-2.5 py-0.5 rounded-lg';
+      resultSpan.textContent = `= ${y[n].toFixed(1)} mg`;
+      numEl.appendChild(resultSpan);
+    }
+
+    // =========================================================================
+    // 7. 统计卡片与 UI 状态同步
+    // =========================================================================
+    function updateStatsAndUI(r, y) {
+      // 更新服药量数值显示
+      for (let k = 0; k < INPUT_DAYS; k++) {
+        const valEl = document.getElementById(`dose-val-${k}`);
+        if (valEl) valEl.textContent = `${state.doses[k]} mg`;
+      }
+
+      // 更新预设按钮激活样式
+      document.querySelectorAll('.preset-btn').forEach((btn) => {
+        if (btn.dataset.preset === state.activePreset) {
+          btn.className = 'preset-btn px-3 py-1.5 text-xs font-medium rounded-lg border bg-blue-600 text-white border-blue-600 shadow-xs transition-all';
+        } else {
+          btn.className = 'preset-btn px-3 py-1.5 text-xs font-medium rounded-lg border bg-white text-slate-600 border-slate-200 hover:bg-slate-50 hover:border-slate-300 transition-all';
+        }
+      });
+
+      // 更新代谢率显示
+      document.getElementById('metabolism-val').textContent = `${state.metabolismRate}%`;
+      document.getElementById('retention-val').textContent = `${(r * 100).toFixed(1)}% (${r.toFixed(2)})`;
+      document.getElementById('impulse-formula').textContent = `h[n] = (${r.toFixed(2)})^n`;
+
+      // 峰值药量
+      let peakVal = -1;
+      let peakDay = 0;
+      y.forEach((val, idx) => {
+        if (val > peakVal) {
+          peakVal = val;
+          peakDay = idx;
+        }
+      });
+      document.getElementById('stat-peak').textContent = `${peakVal.toFixed(1)} mg`;
+      document.getElementById('stat-peak-day').textContent = `出现在第 ${peakDay} 天`;
+
+      // 当前观察日药量
+      document.getElementById('stat-curr-label').textContent = `第 ${state.selectedDay} 天药量`;
+      document.getElementById('stat-curr').textContent = `${y[state.selectedDay].toFixed(1)} mg`;
+
+      // 稳态理论上限：若每日持续服用基准药量 D（取第 0 天药量，若为 0 则按 100mg 演示），极限为 D / (1 - r)
+      const baseDose = state.doses[0] > 0 ? state.doses[0] : 100;
+      const steadyLimit = baseDose / (state.metabolismRate / 100);
+      document.getElementById('stat-steady').textContent = `${steadyLimit.toFixed(1)} mg`;
+      document.getElementById('stat-steady-note').textContent = `若每日持续服 ${baseDose} mg`;
+    }
+
+    function updateAll() {
+      const { r, x, h, y, contributions } = computeSignals();
+      updateStatsAndUI(r, y);
+      renderChartX(x);
+      renderChartH(h);
+      renderChartY(y, contributions);
+      renderConvolutionPanel(y, contributions);
+    }
+
+    // =========================================================================
+    // 8. 启动应用
+    // =========================================================================
+    window.addEventListener('DOMContentLoaded', () => {
+      initDoseControls();
+      initLegend();
+      bindEvents();
+      updateAll();
+    });
+  </script>
+</body>
+</html>
